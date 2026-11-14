@@ -19,4 +19,11 @@ output.replace(/-----BEGIN PRIVATE KEY-----[\s\S]*?-----END PRIVATE KEY-----/g, 
 sshPrivateKey must be a PEM-encoded private key starting with a line like
 # 4. The same GitHub placeholder, as a bare string in upstream's app-definition ingest script. Too generic to
 #    anchor on content, so anchored on path AND line: it fails closed (re-review) whenever upstream edits the file.
-/app/code/scripts/ingest-app-definitions.mjs:270:
+/app/code/scripts/ingest-app-definitions.mjs:330:
+# Reviewed 2026-11-14 for upstream v2026.1106.0 (#4 moved from line 270 to 330: same placeholder, re-read).
+# 5. Code that CHECKS whether a value holds a PEM private key (identity detection): a comparison, not a key.
+value?.includes("-----BEGIN PRIVATE KEY-----")
+# 6. The Railway connector's SSH key validation: a prefix check, not a key.
+privateKey.startsWith("-----BEGIN OPENSSH PRIVATE KEY-----")
+# 7. A UI Storybook fixture whose body is the literal word fixture-only, so it cannot carry a key.
+"-----BEGIN RSA PRIVATE KEY-----\nfixture-only\n-----END RSA PRIVATE KEY-----"

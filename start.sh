@@ -82,8 +82,21 @@ gen() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 if [[ ! -s "${SECRETS}/master.key" ]]; then
   [[ -f "${SECRETS}/.initialised" ]] && fail "${SECRETS}/master.key is missing but this instance was already initialised." \
     "Generating a new key would make every stored secret unreadable. Restore the key from a backup."
-  head -c 32 /dev/urandom > "${SECRETS}/master.key"
+  head -c 32 /dev/urandom | base64 -w0 > "${SECRETS}/master.key"
   log "generated the secrets master key (first run)"
+fi
+# Packages 1.0.0 and 1.0.1 wrote the key as 32 RAW bytes, which the server's decodeMasterKey()
+# (server/dist/secrets/local-encrypted-provider.js) rejects: it takes 64 hex characters, base64 of 32
+# bytes, or a 32-byte UTF-8 string. Every secret write then failed with "Invalid secrets master key",
+# so no secret was ever encrypted under such a key, and replacing it loses nothing. Check with the
+# server's own rules; set an invalid key aside (never delete it) and write a valid one.
+if ! node -e '
+  const t = require("fs").readFileSync(process.argv[1], "utf8").trim();
+  const ok = t && (/^[A-Fa-f0-9]{64}$/.test(t) || Buffer.from(t, "base64").length === 32 || Buffer.byteLength(t, "utf8") === 32);
+  process.exit(ok ? 0 : 1);' "${SECRETS}/master.key"; then
+  mv "${SECRETS}/master.key" "${SECRETS}/master.key.invalid-$(date -u +%Y%m%dT%H%M%SZ)"
+  head -c 32 /dev/urandom | base64 -w0 > "${SECRETS}/master.key"
+  log "WARNING: the secrets master key was in a format the server rejects (packages 1.0.0 and 1.0.1); it was set aside and replaced. No secret could have been stored under it."
 fi
 [[ -s "${SECRETS}/agent-jwt-secret" ]] || gen > "${SECRETS}/agent-jwt-secret"
 [[ -s "${SECRETS}/tool-action-signing-secret" ]] || gen > "${SECRETS}/tool-action-signing-secret"
@@ -194,6 +207,23 @@ export PAPERCLIP_DISABLE_CWD_ENV_FILE=true
 # 2026-09-25). Point both at the wrappers, so an ACP run crosses to the agent user exactly as a CLI
 # run does. The Dockerfile's shims make an unset or overridden variable fail closed anyway.
 export CLAUDE_CODE_EXECUTABLE=/usr/local/bin/claude CODEX_PATH=/usr/local/bin/codex
+# The native Runner is not shipped (ADR 0002 section 6), but since upstream 2026.1106.0 new agents default to it
+# whenever the `paperclip_runner` adapter type is active and not disabled. Disable that adapter type through
+# upstream's own adapter-settings file (server/src/services/adapter-plugin-store.ts: ${PAPERCLIP_HOME}/adapter-settings.json,
+# key `disabledTypes`, read by getDisabledAdapterTypes(); agent-runner-selection.ts then picks "legacy"). Asserted at
+# every start, keeping any other entry already in the file. This also closes the GitHub Copilot harness, which runs only
+# through that adapter.
+ADAPTER_SETTINGS="${PHOME}/adapter-settings.json"
+if [[ -s "${ADAPTER_SETTINGS}" ]] && jq -e '.disabledTypes | type == "array"' "${ADAPTER_SETTINGS}" >/dev/null 2>&1; then
+  jq '.disabledTypes |= (. + ["paperclip_runner"] | unique)' "${ADAPTER_SETTINGS}" > "${ADAPTER_SETTINGS}.new"
+else
+  jq -n '{disabledTypes: ["paperclip_runner"]}' > "${ADAPTER_SETTINGS}.new"
+fi
+mv -f "${ADAPTER_SETTINGS}.new" "${ADAPTER_SETTINGS}"
+chown cloudron:cloudron "${ADAPTER_SETTINGS}"; chmod 0600 "${ADAPTER_SETTINGS}"
+jq -e '.disabledTypes | index("paperclip_runner")' "${ADAPTER_SETTINGS}" >/dev/null \
+  || fail "could not disable the paperclip_runner adapter type in ${ADAPTER_SETTINGS}"
+log "runner   : paperclip_runner adapter disabled (new agents default to the legacy adapters)"
 APP_DOMAIN="${CLOUDRON_APP_DOMAIN}"
 while IFS= read -r v; do [[ "${v}" == CLOUDRON_* ]] && unset "${v}"; done < <(compgen -e)
 unset BETTER_AUTH_SECRET DATABASE_URL || true

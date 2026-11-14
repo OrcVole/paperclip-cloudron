@@ -1,5 +1,21 @@
 # Changelog
 
+[1.0.2]
+
+- **Fixed: agents and secrets can be created again.** Packages 1.0.0 and 1.0.1 wrote the secrets master key in a form
+  the server rejects, so creating an agent or a secret failed with "Invalid secrets master key". New installs now get a
+  valid key, and on update an invalid key is set aside (`/app/data/.secrets/master.key.invalid-<time>`) and replaced. No
+  secret could have been stored under the old key, so nothing is lost.
+- Update to Paperclip 2026.1106.0 (upstream release v2026.1106.0, 2026-11-06). The agent command-line tools stay at the
+  versions upstream pins (Claude Code 2.1.286, Codex 0.160.0, OpenCode 1.18.34).
+- The security hardening of agent adapter settings is carried over unchanged: an agent key still cannot change an
+  adapter's launch command or environment.
+- Upstream now creates new agents on its native Runner by default on supported hosts. This package does not ship the native
+  Runner, so it switches the Runner adapter off at every start and new agents use the contained legacy adapters.
+- The new GitHub Copilot harness is disabled in this package because it cannot yet be contained: its bundled command-line
+  tool is removed from the image, and the native Runner adapter that carries it is switched off at every start.
+- Database migrations 0334 to 0374 run on the first start after the update, so allow a little longer for it.
+
 [1.0.1]
 
 - The operator settings file `/app/data/env` is made readable by root only at every start. A file created in the Web

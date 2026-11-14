@@ -26,7 +26,7 @@ sgid="$(find / -xdev -perm -2000 -type f 2>/dev/null | tr '\n' ' ')"
 #     the contained binary. The real binaries are executable by pcagent only, so a bundled path that
 #     runs as cloudron and prints the pinned version can only have gone through the wrapper and sudo.
 big="$(find / -xdev -type f \( -name claude -o -name claude.exe -o -name codex -o -name codex.exe -o -name opencode \
-        -o -name opencode.exe -o -name codex-code-mode-host \) -size +4k ! -path '/opt/agent-clis/*' ! -path '/proc/*' 2>/dev/null)"
+        -o -name opencode.exe -o -name codex-code-mode-host -o -name copilot -o -name copilot.exe \) -size +4k ! -path '/opt/agent-clis/*' ! -path '/proc/*' 2>/dev/null)"
 [[ -z "${big}" ]] && ok "no bundled agent binary outside /opt/agent-clis" || bad "bundled agent binaries remain: ${big//$'\n'/ }"
 # Read as the server's own user: root in a Cloudron container has no CAP_SYS_PTRACE, so it cannot.
 [[ "$(su cloudron -s /bin/bash -c "tr '\\0' '\\n' < /proc/$(pgrep -u cloudron -f 'server/dist/index.js' | head -1)/environ" 2>/dev/null \

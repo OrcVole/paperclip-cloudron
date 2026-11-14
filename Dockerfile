@@ -9,7 +9,7 @@ FROM docker.io/library/node:24.22.1-bookworm-slim@sha256:2dd9a4f758e173b65fee153
 # ---- builder: the upstream source tag, built against the same glibc it will run on ----------------
 FROM docker.io/cloudron/base:6.0.1@sha256:7b1e729960c3ca312d26e886917ba89483241bba0219ff292858e10d9d5768ee AS builder
 # The git tag carries a `v`; upstream's own image tag does not (ADR 0001).
-ARG PAPERCLIP_VERSION=2026.1023.0
+ARG PAPERCLIP_VERSION=2026.1106.0
 ARG PNPM_VERSION=9.15.4
 # cloudron/base:6.0.1 ships no Node; the official 24.22.1 is copied in (stage officialnode above).
 COPY --from=officialnode /usr/local/bin/node /usr/local/node-24.22.1/bin/node
@@ -75,6 +75,12 @@ RUN find /src -path '*/node_modules' -prune -o -type f \
 # Bundled agent copies (ADR 0002 History, 2026-09-25): replaced here, in the builder, so the ~1.5 GB of
 # originals never reach the shipped image. The final stage re-checks and fails closed.
 COPY shim-bundled-agents.sh /tmp/shim-bundled-agents.sh
+# GitHub Copilot CLI (bundled since Paperclip 2026.1106.0): no wrapper and no contained copy, so it is removed, not just
+# stubbed (ADR 0002 History, 2026-11-14). The shim step below stubs the `copilot` launchers; this deletes the whole trees the
+# postinstall and the server build created (the pnpm store copy of @github/copilot-linux-x64 and both provider-assets/copilot
+# directories), in the step that follows their creation so they never reach a layer the final stage copies.
+RUN find /src -xdev \( -path '*/provider-assets/copilot' -o -name 'copilot-linux-x64' -o -name '@github+copilot-linux-x64@*' \) -prune -exec rm -rf {} + \
+ && test -z "$(find /src -xdev \( -name copilot-runtime -o -path '*copilot*/app.js' -o -name 'copilot-linux-x64' -o -path '*/provider-assets/copilot' \) 2>/dev/null)"
 RUN n="$(/tmp/shim-bundled-agents.sh /src)" && echo "builder: replaced ${n} bundled agent copies" && test "${n}" -ge 10
 
 # ---- final ------------------------------------------------------------------------------------------
@@ -121,11 +127,12 @@ RUN npm install -g --prefix /opt/agent-clis --omit=dev --allow-scripts=@anthropi
 # confirmed against the published npm package's dependency list, which does. Upstream's own
 # quickstart runs the CLI this way (`npx paperclipai ...`), not the in-place monorepo build. This is
 # root-owned, not agent-writable, and unrelated to ADR 0002's containment surface.
-ARG PAPERCLIP_CLI_VERSION=2026.1023.0
+ARG PAPERCLIP_CLI_VERSION=2026.1106.0
 COPY shim-bundled-agents.sh /tmp/shim-bundled-agents.sh
 RUN npm install -g --prefix /opt/paperclip-cli --omit=dev "paperclipai@${PAPERCLIP_CLI_VERSION}" \
  && test -x /opt/paperclip-cli/bin/paperclipai \
  && find /opt/paperclip-cli -xdev -name paperclip-runnerd -type f -delete \
+ && find /opt/paperclip-cli -xdev \( -path '*/provider-assets/copilot' -o -name 'copilot-linux-x64' \) -prune -exec rm -rf {} + \
  && n="$(/tmp/shim-bundled-agents.sh /opt/paperclip-cli)" && echo "paperclip-cli: replaced ${n} bundled agent copies"
 # The published paperclipai package's own @paperclipai/server dependency vendors ITS OWN pre-built
 # paperclip-runnerd (ADR 0002 §6 still applies: no native runner, from any source), found here
@@ -146,7 +153,8 @@ RUN chmod 0755 /app/pkg/*.sh /app/pkg/test/*.sh /usr/local/bin/claude /usr/local
 # binary or launcher script, anywhere outside /opt/agent-clis, with a shim that execs the matching
 # wrapper, so every engine and every lookup path ends in containment. codex-code-mode-host has no
 # wrapper and is only ever started by codex itself (the contained copy has its own), so its bundled
-# copies are disabled outright. start.sh also points the bridges at the wrappers explicitly
+# copies are disabled outright. The GitHub Copilot CLI (`copilot`, bundled since Paperclip 2026.1106.0, five
+# copies) has no wrapper and no contained copy: disabled outright too, until it can be contained. start.sh also points the bridges at the wrappers explicitly
 # (CLAUDE_CODE_EXECUTABLE, CODEX_PATH); the shims are what makes a missed variable fail closed.
 RUN n="$(/tmp/shim-bundled-agents.sh / 2>/dev/null)" && echo "final catch-all: replaced ${n} more" \
  && rm -f /tmp/shim-bundled-agents.sh
@@ -163,8 +171,9 @@ RUN find / -xdev -perm -4000 -type f ! -path /usr/bin/sudo.ws -exec chmod u-s {}
 RUN test "$(readlink -f /usr/bin/sudo)" = /usr/bin/sudo.ws \
  && test "$(find / -xdev -perm -4000 -type f 2>/dev/null | sort | tr '\n' ' ')" = "/usr/bin/sudo.ws " \
  && test -z "$(find / -xdev -type f \( -name claude -o -name claude.exe -o -name codex -o -name codex.exe \
-      -o -name opencode -o -name opencode.exe -o -name codex-code-mode-host \) -size +4k \
+      -o -name opencode -o -name opencode.exe -o -name codex-code-mode-host -o -name copilot -o -name copilot.exe \) -size +4k \
       ! -path '/opt/agent-clis/*' ! -path '/proc/*' 2>/dev/null)" \
+ && test -z "$(find / -xdev \( -name copilot-runtime -o -path '*copilot*/app.js' -o -name 'copilot-linux-x64' -o -path '*/provider-assets/copilot' \) -not -path '/proc/*' 2>/dev/null)" \
  && test -z "$(find / -xdev -perm -2000 -type f 2>/dev/null)" \
  && test -z "$(find / -xdev -name paperclip-runnerd -type f 2>/dev/null)" \
  && for t in claude codex opencode; do su pcagent -s /bin/bash -c "HOME=/tmp PATH=/usr/local/node-24.22.1/bin:\$PATH /opt/agent-clis/bin/$t --version" >/dev/null; done \
