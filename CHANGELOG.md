@@ -1,5 +1,28 @@
 # Changelog
 
+[1.0.3]
+
+- **Security fix in this package: please update.** Agent keys must not be able to choose what program an agent
+  launches. Earlier versions of this package enforced that on some routes only. It is now enforced as well on company
+  import, the adapter environment test and join requests. If your agents have read content from people you do not
+  trust, check each agent's launch settings after updating and consider replacing the instance's secrets.
+- Update to Paperclip 2026.1117.0 (upstream release v2026.1117.0, 2026-11-17). The agent command-line tools stay at the
+  versions upstream pins (Claude Code 2.1.286, Codex 0.160.0, OpenCode 1.18.34).
+- Security items in upstream's notes: changing an agent's status through the update route no longer gets around the
+  board-only pause and terminate actions (#19955, #20164), switching off agent creation for a CEO agent now also stops
+  hiring (#20041), the default tool grant no longer turns on actions that a connection's profile left off (#20160),
+  plugin logs and dashboard data return only the caller's companies (#17435), a credential field is redacted from HTTP
+  logs (#13742), and agents read only their own commentary unless granted the new permission (#19842).
+- Database migrations 0375 to 0451 run on the first start after the update, so allow a little longer for it. Upstream
+  says none drops a table or column. They grant existing standard agents permission to read the other agents'
+  configuration (`agents:read`); remove it from any agent that should not have it.
+- **Take a backup before updating, and go back to 1.0.2 only by restoring it.** After the update, skill package
+  contents move from the database to the app's file storage, and upstream names this release as the oldest one that
+  can be rolled back to.
+- Upstream changes you may notice: every person starts on the new Coordinator layout (Classic workspace is under
+  Experimental settings), Enter now submits task replies, every subtask gets its own workspace, and the Google
+  Workspace connector is off until you turn it on under Settings, Experimental.
+
 [1.0.2]
 
 - **Fixed: agents and secrets can be created again.** Packages 1.0.0 and 1.0.1 wrote the secrets master key in a form

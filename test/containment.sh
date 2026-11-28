@@ -61,6 +61,24 @@ rm -f /run/paperclip/test-mode
 grep -rq "Agent keys cannot modify the adapter launch command" /app/code/server/dist \
   && ok "the agent adapter-launch guard is compiled into the server" \
   || bad "the agent adapter-launch guard is missing from the server (patch not applied)"
+# The same patch also covers the company-import route. Checked the same cheap way, so a future
+# patch regression on either half is caught here, not only on the gate-ladder's live probe.
+grep -rq "Safe import does not allow agent " /app/code/server/dist \
+  && ok "the agent adapter-launch guard also covers the company-import route" \
+  || bad "the company-import half of the adapter-launch guard is missing from the server (patch not applied)"
+# Every value the import's effective, post-override config is checked at, not only the manifest.
+[[ "$(grep -c 'assertSafeImportAdapterLaunchSettings' /app/code/server/dist/services/company-portability.js 2>/dev/null)" -ge 4 ]] \
+  && ok "the company-import guard also covers the request-level adapter override and the post-import config" \
+  || bad "the company-import guard does not cover the request-level adapter override (patch not applied)"
+# ...and the adapter test-environment route: two call sites of the guard function in the compiled
+# agents route (the shared PATCH/hire/create/rollback path, plus this one directly).
+[[ "$(grep -c 'assertNoAgentAdapterLaunchMutation(' /app/code/server/dist/routes/agents.js 2>/dev/null)" -ge 2 ]] \
+  && ok "the agent adapter-launch guard also covers the adapter test-environment route" \
+  || bad "the test-environment half of the adapter-launch guard is missing from the server (patch not applied)"
+# ...and the invite/join-request approval route.
+grep -rq "This join request cannot be approved" /app/code/server/dist \
+  && ok "the agent adapter-launch guard also covers the join-request approval route" \
+  || bad "the join-request half of the adapter-launch guard is missing from the server (patch not applied)"
 
 # 2. The server user's side of the door.
 # Test the permission itself: running the tool could also fail because node is not on su's PATH,

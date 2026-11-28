@@ -9,7 +9,7 @@ FROM docker.io/library/node:24.22.1-bookworm-slim@sha256:2dd9a4f758e173b65fee153
 # ---- builder: the upstream source tag, built against the same glibc it will run on ----------------
 FROM docker.io/cloudron/base:6.0.1@sha256:7b1e729960c3ca312d26e886917ba89483241bba0219ff292858e10d9d5768ee AS builder
 # The git tag carries a `v`; upstream's own image tag does not (ADR 0001).
-ARG PAPERCLIP_VERSION=2026.1106.0
+ARG PAPERCLIP_VERSION=2026.1117.0
 ARG PNPM_VERSION=9.15.4
 # cloudron/base:6.0.1 ships no Node; the official 24.22.1 is copied in (stage officialnode above).
 COPY --from=officialnode /usr/local/bin/node /usr/local/node-24.22.1/bin/node
@@ -44,11 +44,17 @@ RUN pnpm --filter @paperclipai/ui build && pnpm --filter @paperclipai/plugin-sdk
 # Fails the build if an anchor moved.
 COPY patches/agent-adapter-launch-guard.py /tmp/agent-adapter-launch-guard.py
 RUN python3 /tmp/agent-adapter-launch-guard.py /src \
- && grep -q assertNoAgentAdapterLaunchMutation /src/server/src/routes/agents.ts
+ && [ "$(grep -c 'assertNoAgentAdapterLaunchMutation(' /src/server/src/routes/agents.ts)" -ge 2 ] \
+ && [ "$(grep -c 'collectAgentAdapterLaunchPaths' /src/server/src/services/company-portability.ts)" -ge 4 ] \
+ && grep -q collectAgentAdapterLaunchPaths /src/server/src/routes/access.ts
 ENV NODE_OPTIONS=--max-old-space-size=4096
 RUN PAPERCLIP_BUILD_COMMIT="$(git rev-parse HEAD)" pnpm --filter @paperclipai/server build \
  && test -f server/dist/index.js \
- && grep -rq "Agent keys cannot modify the adapter launch command" server/dist
+ && grep -rq "Agent keys cannot modify the adapter launch command" server/dist \
+ && grep -rq "Safe import does not allow agent " server/dist \
+ && [ "$(grep -c 'assertNoAgentAdapterLaunchMutation(' server/dist/routes/agents.js)" -ge 2 ] \
+ && grep -rq "This join request cannot be approved" server/dist \
+ && [ "$(grep -c 'assertSafeImportAdapterLaunchSettings' server/dist/services/company-portability.js)" -ge 4 ]
 # The monorepo's own cli/ build is NOT used (ADR 0004 History, 2026-09-24): its dist/index.js is
 # missing several dependencies (zod and others) that the raw workspace build does not vendor. The
 # published `paperclipai` package, installed globally below, provides `auth bootstrap-ceo` instead.
@@ -127,7 +133,7 @@ RUN npm install -g --prefix /opt/agent-clis --omit=dev --allow-scripts=@anthropi
 # confirmed against the published npm package's dependency list, which does. Upstream's own
 # quickstart runs the CLI this way (`npx paperclipai ...`), not the in-place monorepo build. This is
 # root-owned, not agent-writable, and unrelated to ADR 0002's containment surface.
-ARG PAPERCLIP_CLI_VERSION=2026.1106.0
+ARG PAPERCLIP_CLI_VERSION=2026.1117.0
 COPY shim-bundled-agents.sh /tmp/shim-bundled-agents.sh
 RUN npm install -g --prefix /opt/paperclip-cli --omit=dev "paperclipai@${PAPERCLIP_CLI_VERSION}" \
  && test -x /opt/paperclip-cli/bin/paperclipai \
