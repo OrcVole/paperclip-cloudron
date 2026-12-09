@@ -27,3 +27,10 @@ value?.includes("-----BEGIN PRIVATE KEY-----")
 privateKey.startsWith("-----BEGIN OPENSSH PRIVATE KEY-----")
 # 7. A UI Storybook fixture whose body is the literal word fixture-only, so it cannot carry a key.
 "-----BEGIN RSA PRIVATE KEY-----\nfixture-only\n-----END RSA PRIVATE KEY-----"
+
+# 1.0.4 (Paperclip 2026.1207.0): two upstream source lines name the PEM header as text, not a key. Read in the image
+# on 2026-12-09: ingest-app-definitions.mjs:331 is the placeholder of a "Private key (PEM)" form field, and
+# ui/src/lib/analytics/privacy.ts:497 is a comment above the regular expressions that redact private keys. Neither file
+# contains key material. Fixed lines, so a real key elsewhere in either file is still caught.
+            "-----BEGIN RSA PRIVATE KEY-----",
+/** The end of an opening or closing marker (`-----BEGIN RSA PRIVATE KEY-----`, PGP's `PRIVATE KEY BLOCK-----`). */

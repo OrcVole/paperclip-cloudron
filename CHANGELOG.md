@@ -1,5 +1,44 @@
 # Changelog
 
+[1.0.4]
+
+- Base image cloudron/base 6.0.2 (Ubuntu security updates).
+- Node.js 24.24.0 (upstream security release of 7 December 2026).
+- Update to Paperclip 2026.1207.0 (upstream releases v2026.1202.0 and v2026.1207.0, 2026-12-03 and 2026-12-08). The agent
+  command-line tools move to the versions upstream now pins: Claude Code 2.1.328 and Codex 0.170.0 (OpenCode stays at 1.18.34).
+  The package's own hardening of agent launch settings (1.0.3) still applies to every route it covered, including company
+  import and join requests.
+- **Take a backup before updating, and go back to 1.0.3 only by restoring it.** About 60 database migrations (0452 to 0513)
+  run on the first start after the update, so allow longer for it. Upstream says none drops a table. `0466` and `0467`
+  briefly lock the projects table, `0500` gives each responsibility area one owner (an area shared by several people is copied
+  per owner) and makes some tasks private to their person, and several index builds on run, task and cost tables can take a
+  while on a large history.
+- Security items in upstream's notes. Better Auth moves to the 1.7.16 security release (#18906, #20839); migration `0465`
+  adds a unique index on sign-in accounts and stops if duplicate accounts exist, so there must be none. Agents no longer
+  receive gateway token values (#20581, #20613), cannot change budgets through side routes (#20213) or create unauthenticated
+  routine webhooks (#21006); invitation tokens and tool-call request bodies are kept out of logs (#20343, #20360, #22635);
+  agent inbox reads and artifact lists respect private tasks (#21092, #20595); tool gateway responses no longer carry
+  internal details (#21464); secret values are masked in agent output and Claude MCP tokens are no longer passed as process
+  arguments (#21341, #21330, #22206); connected-app resource reads get prompt-injection screening (#21999); links from chat
+  and plugins open only for http(s) or same-origin addresses (#22639); approving a tool review in a chat is limited to the
+  chat's owner (#22656); per-agent connection installs are enforced on every transport (#22967); a gateway session acts only
+  with the opening person's own grants (#22643); token-shaped variable names are rejected (#22982, #23139); and a
+  deployment-wide OAuth client is sent only to the provider it is set for (#22649).
+- **Assistant connections (MCP) are now always on.** Any signed-in instance with a public URL serves `/mcp/paperclip`
+  (discovery, OAuth and tools). A connection exists only after a person approves OAuth consent for one company, and that
+  person or an admin can revoke it, but there is no setting to switch the endpoint off.
+- Behaviour changes that can affect an operator: the server refuses to start ACPX agents if any `ACPX_AUTH_*` variable is
+  set in the app's environment (remove it; this package sets none); projects can no longer choose where runs execute (set it
+  on the agent); agent processes in `local_trusted` mode no longer get implicit board access (this package runs in
+  authenticated mode, so it is unaffected); agents lose Claude's built-in scheduling tools and the `PAPERCLIP_NATIVE_MCP_*`
+  variables; agents reach plugin tools only through an installed connection; tasks whose deliverable is a pull request stay
+  open until it is merged; Paperclip's own Google sign-in is offered only on Paperclip Cloud, so self-hosted instances use
+  their own Google OAuth client.
+- New: tasks continue in a fresh run after an interruption and restarts no longer spend the failure budget; connected apps
+  render in task chat; Tailscale networks for SSH environments; Fable 5.2 and GPT-6.2 models; per-agent interaction
+  permissions; headless channels and task queues with a `pc` command; Google Antigravity as a harness. The Antigravity agent
+program is not part of this image; upstream provisions it through the Paperclip Runner, which this package keeps disabled.
+
 [1.0.3]
 
 - **Security fix in this package: please update.** Agent keys must not be able to choose what program an agent

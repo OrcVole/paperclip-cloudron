@@ -204,7 +204,7 @@ base_adapter_config_new = base_adapter_config_old + '''
           assertSafeImportAdapterLaunchSettings(mode, baseAdapterConfig, manifestAgent.slug);'''
 p = p.replace(base_adapter_config_old, base_adapter_config_new, 1)
 
-materialize_update_old = '''              updated = await agents.update(updated.id, { adapterConfig: materialized.adapterConfig }) ?? updated;'''
+materialize_update_old = '''              updated = await updateImportedAgent(updated.id, { adapterConfig: materialized.adapterConfig }) ?? updated;'''
 if materialize_update_old not in p:
     die("materialize-update anchor gone in company-portability.ts")
 p = p.replace(
@@ -214,7 +214,7 @@ p = p.replace(
     1,
 )
 
-materialize_create_old = '''            created = await agents.update(created.id, { adapterConfig: materialized.adapterConfig }) ?? created;'''
+materialize_create_old = '''            created = await updateImportedAgent(created.id, { adapterConfig: materialized.adapterConfig }) ?? created;'''
 if materialize_create_old not in p:
     die("materialize-create anchor gone in company-portability.ts")
 p = p.replace(

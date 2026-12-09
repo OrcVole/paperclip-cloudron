@@ -36,7 +36,7 @@ big="$(find / -xdev -type f \( -name claude -o -name claude.exe -o -name codex -
 touch /run/paperclip/test-mode
 witness() {  # witness <tool> <command...>: run as the server user, report the launcher's witness line
   local tool="$1"; shift
-  su cloudron -s /bin/bash -c "cd /app/workspaces && PAPERCLIP_CONTAINMENT_WITNESS=1 PATH=/usr/local/node-24.22.1/bin:\$PATH $*" 2>&1 >/dev/null \
+  su cloudron -s /bin/bash -c "cd /app/workspaces && PAPERCLIP_CONTAINMENT_WITNESS=1 PATH=/usr/local/node-24.24.0/bin:\$PATH $*" 2>&1 >/dev/null \
     | grep -m1 -oE "^LAUNCHED ${tool} AS [0-9]+"
 }
 sdk="$(find /app/code/node_modules/.pnpm -path '*claude-agent-sdk-linux-x64/claude' -type f 2>/dev/null | head -1)"

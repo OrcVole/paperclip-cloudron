@@ -50,7 +50,7 @@ export HOME=/app/data/agent-home
 # point at the contained binaries: the agent user has no sudo rule, so a wrapper would refuse it.
 export CLAUDE_CODE_EXECUTABLE=/opt/agent-clis/bin/claude CODEX_PATH=/opt/agent-clis/bin/codex
 # The agent tools are Node scripts; cloudron/base keeps Node off the default PATH.
-export PATH=/opt/agent-clis/bin:/usr/local/node-24.22.1/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH=/opt/agent-clis/bin:/usr/local/node-24.24.0/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
 umask 0007
 ulimit -c 0
 ulimit -u 256        # processes for this UID (field guide #306: count with ps, not a bash loop)

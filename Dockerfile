@@ -1,25 +1,32 @@
 # Paperclip for Cloudron. Design: docs/decisions/0001 (build route) and 0002 (containment).
 # DRAFT from the design phase; the build phase proves it. Every RUN that asserts something fails the build.
 
-# Official Node.js 24.22.1 (security release 2026-10-20), glibc build. cloudron/base 6.0.1 (Ubuntu 26.04,
-# glibc 2.43) ships NO Node, so both stages copy it from here, as langfuse does. Placed at
-# /usr/local/node-24.22.1 (the layout the 5.1.0 base had for 24.19.0), NOT on the image PATH.
-FROM docker.io/library/node:24.22.1-bookworm-slim@sha256:2dd9a4f758e173b65fee15388f7706af6fb01ef50cf7a2c0538711d67a6981ae AS officialnode
+# Official Node.js 24.24.0 (security release 2026-12-07) from nodejs.org, checked against the release's SHASUMS256.txt,
+# whose signature was verified with the Node release keys (estate evidence). Same paths as the official Docker image.
+# cloudron/base 6 (Ubuntu 26.04, glibc 2.43) ships NO Node, so both stages copy it from here, as langfuse does. Placed at
+# /usr/local/node-24.24.0 (the layout the 5.1.0 base had for 24.19.0), NOT on the image PATH.
+FROM docker.io/cloudron/base:6.0.2@sha256:3b2c72e405f6e04abd52d22fc285e08710df9e6bdaef3c1850b0c27f00d5bc7b AS officialnode
+ARG NODE_VERSION=24.24.0
+ARG NODE_SHA256=e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
+RUN set -eux; curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz"; \
+    echo "${NODE_SHA256}  /tmp/node.tar.xz" | sha256sum -c -; \
+    tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 --no-same-owner; rm /tmp/node.tar.xz; \
+    /usr/local/bin/node --version
 
 # ---- builder: the upstream source tag, built against the same glibc it will run on ----------------
-FROM docker.io/cloudron/base:6.0.1@sha256:7b1e729960c3ca312d26e886917ba89483241bba0219ff292858e10d9d5768ee AS builder
+FROM docker.io/cloudron/base:6.0.2@sha256:3b2c72e405f6e04abd52d22fc285e08710df9e6bdaef3c1850b0c27f00d5bc7b AS builder
 # The git tag carries a `v`; upstream's own image tag does not (ADR 0001).
-ARG PAPERCLIP_VERSION=2026.1117.0
+ARG PAPERCLIP_VERSION=2026.1207.0
 ARG PNPM_VERSION=9.15.4
-# cloudron/base:6.0.1 ships no Node; the official 24.22.1 is copied in (stage officialnode above).
-COPY --from=officialnode /usr/local/bin/node /usr/local/node-24.22.1/bin/node
-COPY --from=officialnode /usr/local/lib/node_modules /usr/local/node-24.22.1/lib/node_modules
-RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/node-24.22.1/bin/npm \
- && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/node-24.22.1/bin/npx \
- && ln -s ../lib/node_modules/corepack/dist/corepack.js /usr/local/node-24.22.1/bin/corepack \
- && test "$(/usr/local/node-24.22.1/bin/node --version)" = "v24.22.1" \
- && test -x /usr/local/node-24.22.1/bin/npm && test -x /usr/local/node-24.22.1/bin/corepack
-ENV PATH=/usr/local/node-24.22.1/bin:$PATH
+# cloudron/base:6.0.2 ships no Node; the official 24.24.0 is copied in (stage officialnode above).
+COPY --from=officialnode /usr/local/bin/node /usr/local/node-24.24.0/bin/node
+COPY --from=officialnode /usr/local/lib/node_modules /usr/local/node-24.24.0/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/node-24.24.0/bin/npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/node-24.24.0/bin/npx \
+ && ln -s ../lib/node_modules/corepack/dist/corepack.js /usr/local/node-24.24.0/bin/corepack \
+ && test "$(/usr/local/node-24.24.0/bin/node --version)" = "v24.24.0" \
+ && test -x /usr/local/node-24.24.0/bin/npm && test -x /usr/local/node-24.24.0/bin/corepack
+ENV PATH=/usr/local/node-24.24.0/bin:$PATH
 RUN git clone --depth 1 --branch "v${PAPERCLIP_VERSION}" https://github.com/paperclipai/paperclip.git /src
 WORKDIR /src
 # Rust, for the BUILD ONLY (ADR 0001 section 2, decided 2026-09-24): the server's own build script
@@ -90,17 +97,17 @@ RUN find /src -xdev \( -path '*/provider-assets/copilot' -o -name 'copilot-linux
 RUN n="$(/tmp/shim-bundled-agents.sh /src)" && echo "builder: replaced ${n} bundled agent copies" && test "${n}" -ge 10
 
 # ---- final ------------------------------------------------------------------------------------------
-FROM docker.io/cloudron/base:6.0.1@sha256:7b1e729960c3ca312d26e886917ba89483241bba0219ff292858e10d9d5768ee
+FROM docker.io/cloudron/base:6.0.2@sha256:3b2c72e405f6e04abd52d22fc285e08710df9e6bdaef3c1850b0c27f00d5bc7b
 # /opt/paperclip-cli/bin so `paperclipai` runs bare in a Web Terminal (POSTINSTALL.md refers to it
 # that way); the directory is created by the npm install further down, ENV just declares the PATH.
-COPY --from=officialnode /usr/local/bin/node /usr/local/node-24.22.1/bin/node
-COPY --from=officialnode /usr/local/lib/node_modules /usr/local/node-24.22.1/lib/node_modules
-RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/node-24.22.1/bin/npm \
- && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/node-24.22.1/bin/npx \
- && ln -s ../lib/node_modules/corepack/dist/corepack.js /usr/local/node-24.22.1/bin/corepack \
- && test "$(/usr/local/node-24.22.1/bin/node --version)" = "v24.22.1" \
- && test -x /usr/local/node-24.22.1/bin/npm && test -x /usr/local/node-24.22.1/bin/corepack
-ENV PATH=/usr/local/node-24.22.1/bin:/opt/paperclip-cli/bin:$PATH
+COPY --from=officialnode /usr/local/bin/node /usr/local/node-24.24.0/bin/node
+COPY --from=officialnode /usr/local/lib/node_modules /usr/local/node-24.24.0/lib/node_modules
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/node-24.24.0/bin/npm \
+ && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/node-24.24.0/bin/npx \
+ && ln -s ../lib/node_modules/corepack/dist/corepack.js /usr/local/node-24.24.0/bin/corepack \
+ && test "$(/usr/local/node-24.24.0/bin/node --version)" = "v24.24.0" \
+ && test -x /usr/local/node-24.24.0/bin/npm && test -x /usr/local/node-24.24.0/bin/corepack
+ENV PATH=/usr/local/node-24.24.0/bin:/opt/paperclip-cli/bin:$PATH
 
 RUN apt-get update \
  && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -114,13 +121,13 @@ RUN groupadd -g 61000 paperclip \
 
 # The agent CLIs, pinned, owned by pcagent, unreadable to anyone else (ADR 0001 §4, ADR 0002 §2).
 # Pinned to EXACTLY the versions upstream bundles and tests with its ACP bridges (ADR 0002 History,
-# 2026-09-25): the Claude Agent SDK 0.3.286 ships Claude Code 2.1.286, and the lockfile resolves codex
-# 0.160.0 and opencode-ai 1.18.34. The bridges now run these through the wrappers, so the SDK and
+# 2026-09-25): the Claude Agent SDK 0.3.328 ships Claude Code 2.1.328, and the lockfile resolves codex
+# 0.170.0 and opencode-ai 1.18.34. The bridges now run these through the wrappers, so the SDK and
 # the CLI must speak the same control protocol. Bump them together with PAPERCLIP_VERSION.
-ARG CLAUDE_CODE_VERSION=2.1.286
-ARG CODEX_VERSION=0.160.0
+ARG CLAUDE_CODE_VERSION=2.1.328
+ARG CODEX_VERSION=0.170.0
 ARG OPENCODE_VERSION=1.18.34
-# npm 11.17+ (bundled with Node 24.22.1, npm 11.19.1) skips install scripts unless allowed. Claude Code and OpenCode
+# npm 11.17+ (bundled with Node 24.24.0, npm 11.21.3) skips install scripts unless allowed. Claude Code and OpenCode
 # need theirs (each fetches its platform binary), so allow exactly those two pinned packages, nothing else.
 RUN npm install -g --prefix /opt/agent-clis --omit=dev --allow-scripts=@anthropic-ai/claude-code,opencode-ai \
       "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@openai/codex@${CODEX_VERSION}" "opencode-ai@${OPENCODE_VERSION}" \
@@ -133,7 +140,7 @@ RUN npm install -g --prefix /opt/agent-clis --omit=dev --allow-scripts=@anthropi
 # confirmed against the published npm package's dependency list, which does. Upstream's own
 # quickstart runs the CLI this way (`npx paperclipai ...`), not the in-place monorepo build. This is
 # root-owned, not agent-writable, and unrelated to ADR 0002's containment surface.
-ARG PAPERCLIP_CLI_VERSION=2026.1117.0
+ARG PAPERCLIP_CLI_VERSION=2026.1207.0
 COPY shim-bundled-agents.sh /tmp/shim-bundled-agents.sh
 RUN npm install -g --prefix /opt/paperclip-cli --omit=dev "paperclipai@${PAPERCLIP_CLI_VERSION}" \
  && test -x /opt/paperclip-cli/bin/paperclipai \
@@ -182,7 +189,7 @@ RUN test "$(readlink -f /usr/bin/sudo)" = /usr/bin/sudo.ws \
  && test -z "$(find / -xdev \( -name copilot-runtime -o -path '*copilot*/app.js' -o -name 'copilot-linux-x64' -o -path '*/provider-assets/copilot' \) -not -path '/proc/*' 2>/dev/null)" \
  && test -z "$(find / -xdev -perm -2000 -type f 2>/dev/null)" \
  && test -z "$(find / -xdev -name paperclip-runnerd -type f 2>/dev/null)" \
- && for t in claude codex opencode; do su pcagent -s /bin/bash -c "HOME=/tmp PATH=/usr/local/node-24.22.1/bin:\$PATH /opt/agent-clis/bin/$t --version" >/dev/null; done \
+ && for t in claude codex opencode; do su pcagent -s /bin/bash -c "HOME=/tmp PATH=/usr/local/node-24.24.0/bin:\$PATH /opt/agent-clis/bin/$t --version" >/dev/null; done \
  && ! su cloudron -s /bin/bash -c 'test -x /opt/agent-clis/bin/claude' \
  && su pcagent -s /bin/bash -c 'test -x /opt/agent-clis/bin/claude'
 
