@@ -91,3 +91,11 @@ confirming it runs. The instrument has to be run, not just located.
 - Sign-up **stays open by default**.
 - The checklist says to turn it off (`PAPERCLIP_AUTH_DISABLE_SIGN_UP=true` in `/app/data/env`, then
   restart) once your team has joined, and to turn it on briefly whenever a new person needs to join.
+
+**2026-12-23, the automatic sign-up setting fails closed (1.0.5).** Reported privately by a forum user and reproduced on 1.0.4:
+`start.sh` discarded psql's error, so a database that was late at start looked like "no admin yet" and sign-up reopened.
+- Sign-up opens only on a positive answer that no admin exists. No answer within 60 seconds, an unreadable roles table, or an
+  accounts table without the roles table (an upstream rename) all mean closed.
+- A new database has neither table before the first migration. That case has to stay open, or nobody could claim a new instance.
+- `/app/data/.secrets/.admin-seen` makes the decision permanent. **Accepted cost:** an instance that loses its last admin needs
+  `PAPERCLIP_AUTH_DISABLE_SIGN_UP=false` before a new person can claim it.

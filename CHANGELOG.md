@@ -1,5 +1,17 @@
 # Changelog
 
+[1.0.5]
+
+- **Security: the automatic sign-up setting now fails closed.** Up to 1.0.4, if the database did not answer while the app was
+  starting, the package took that for "no admin yet" and left sign-up open on an instance that already had one, until the next
+  clean restart. A stranger could then create an account (with no company and no admin role). Now sign-up opens only when the
+  database has answered that no admin exists. The app waits up to 60 seconds for that answer, keeps sign-up closed without it,
+  and writes the database error to its log.
+- Once an admin has been seen, `/app/data/.secrets/.admin-seen` records it and sign-up stays closed at every later start.
+  `PAPERCLIP_AUTH_DISABLE_SIGN_UP` in `/app/data/env` still wins.
+- Base image cloudron/base 6.0.3. Paperclip itself is unchanged (2026.1207.0), and there are no database migrations.
+- Worth doing after this update: look through your users for an account you do not recognise. The update removes none.
+
 [1.0.4]
 
 - Base image cloudron/base 6.0.2 (Ubuntu security updates).

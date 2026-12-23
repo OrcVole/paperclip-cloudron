@@ -5,7 +5,7 @@
 # whose signature was verified with the Node release keys (estate evidence). Same paths as the official Docker image.
 # cloudron/base 6 (Ubuntu 26.04, glibc 2.43) ships NO Node, so both stages copy it from here, as langfuse does. Placed at
 # /usr/local/node-24.24.0 (the layout the 5.1.0 base had for 24.19.0), NOT on the image PATH.
-FROM docker.io/cloudron/base:6.0.2@sha256:3b2c72e405f6e04abd52d22fc285e08710df9e6bdaef3c1850b0c27f00d5bc7b AS officialnode
+FROM docker.io/cloudron/base:6.0.3@sha256:ea744c8ea9444a4a04a5e73de8e9dff6e40c69f6c7d1992147e7674710d00979 AS officialnode
 ARG NODE_VERSION=24.24.0
 ARG NODE_SHA256=e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17
 RUN set -eux; curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz"; \
@@ -14,11 +14,11 @@ RUN set -eux; curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VE
     /usr/local/bin/node --version
 
 # ---- builder: the upstream source tag, built against the same glibc it will run on ----------------
-FROM docker.io/cloudron/base:6.0.2@sha256:3b2c72e405f6e04abd52d22fc285e08710df9e6bdaef3c1850b0c27f00d5bc7b AS builder
+FROM docker.io/cloudron/base:6.0.3@sha256:ea744c8ea9444a4a04a5e73de8e9dff6e40c69f6c7d1992147e7674710d00979 AS builder
 # The git tag carries a `v`; upstream's own image tag does not (ADR 0001).
 ARG PAPERCLIP_VERSION=2026.1207.0
 ARG PNPM_VERSION=9.15.4
-# cloudron/base:6.0.2 ships no Node; the official 24.24.0 is copied in (stage officialnode above).
+# cloudron/base:6.0.3 ships no Node; the official 24.24.0 is copied in (stage officialnode above).
 COPY --from=officialnode /usr/local/bin/node /usr/local/node-24.24.0/bin/node
 COPY --from=officialnode /usr/local/lib/node_modules /usr/local/node-24.24.0/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/node-24.24.0/bin/npm \
@@ -97,7 +97,7 @@ RUN find /src -xdev \( -path '*/provider-assets/copilot' -o -name 'copilot-linux
 RUN n="$(/tmp/shim-bundled-agents.sh /src)" && echo "builder: replaced ${n} bundled agent copies" && test "${n}" -ge 10
 
 # ---- final ------------------------------------------------------------------------------------------
-FROM docker.io/cloudron/base:6.0.2@sha256:3b2c72e405f6e04abd52d22fc285e08710df9e6bdaef3c1850b0c27f00d5bc7b
+FROM docker.io/cloudron/base:6.0.3@sha256:ea744c8ea9444a4a04a5e73de8e9dff6e40c69f6c7d1992147e7674710d00979
 # /opt/paperclip-cli/bin so `paperclipai` runs bare in a Web Terminal (POSTINSTALL.md refers to it
 # that way); the directory is created by the npm install further down, ENV just declares the PATH.
 COPY --from=officialnode /usr/local/bin/node /usr/local/node-24.24.0/bin/node

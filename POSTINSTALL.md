@@ -24,6 +24,10 @@ after that, sign-up is **closed automatically**, so a stranger who reaches this 
 **After you have claimed the instance, restart the app once** (Cloudron dashboard, Restart). Until that restart sign-up is still
 open. Existing users keep signing in either way.
 
+If the database does not answer while the app starts, sign-up stays closed. If that happens before you have claimed the instance,
+the Logs say so: restart the app and it checks again. Once claimed, an instance never reopens sign-up by itself, even if its
+last admin is removed; use the setting below.
+
 To add more people: open a Web Terminal, run `umask 077`, set `PAPERCLIP_AUTH_DISABLE_SIGN_UP=false` in `/app/data/env`, restart the app, have them
 sign up, then set it back to `true` (or remove the line) and restart. An explicit value in that file always wins over the automatic
 setting. The file is read line by line (`NAME=value`, only `PAPERCLIP_*` names, plain values); it is never executed.

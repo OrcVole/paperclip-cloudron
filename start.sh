@@ -126,13 +126,45 @@ fi
 # Sign-up. The first admin claims the instance by signing up and then accepting the one-time invite, and an invite can only be
 # accepted by a signed-in user (ADR 0004), so sign-up has to be open until an admin exists. From then on it is CLOSED at every start
 # (a stranger reaching the URL cannot create an account). An explicit PAPERCLIP_AUTH_DISABLE_SIGN_UP in the operator's file wins.
+# The automatic setting FAILS CLOSED (1.0.5): it opens only when the database has ANSWERED that no admin exists. Up to 1.0.4 a
+# failed query looked like "no admin yet" and reopened sign-up. Once an admin has been seen, a marker keeps it closed for good.
+ADMIN_SEEN="${SECRETS}/.admin-seen"
+# Prints one word: admin | none | unknown. psql's own errors go to the log. The roles table is missing on a new database, before
+# the first migration; if the accounts table is there without it, upstream has changed the schema and the answer is unknown.
+admin_state() {
+  local deadline=$(( SECONDS + 60 )) tables count
+  until tables="$(PGCONNECT_TIMEOUT=5 psql -X "${CLOUDRON_POSTGRESQL_URL}" -Atc \
+      "select (to_regclass('public.instance_user_roles') is not null)::int || ':' || (to_regclass('public.\"user\"') is not null)::int")"; do
+    (( SECONDS < deadline )) || { echo unknown; return 0; }
+    sleep 2
+  done
+  case "${tables}" in
+    0:0) echo none; return 0;;
+    1:*) ;;
+    *)   echo unknown; return 0;;
+  esac
+  count="$(PGCONNECT_TIMEOUT=5 psql -X "${CLOUDRON_POSTGRESQL_URL}" -Atc \
+      "select count(*) from public.instance_user_roles where role = 'instance_admin'")" || { echo unknown; return 0; }
+  if [[ "${count}" == 0 ]]; then echo none
+  elif [[ "${count}" =~ ^[0-9]+$ ]]; then echo admin
+  else echo unknown; fi
+}
 if [[ -n "${PAPERCLIP_AUTH_DISABLE_SIGN_UP+x}" ]]; then
   case "${PAPERCLIP_AUTH_DISABLE_SIGN_UP}" in true|false) DISABLE_SIGN_UP="${PAPERCLIP_AUTH_DISABLE_SIGN_UP}";; *) warn "PAPERCLIP_AUTH_DISABLE_SIGN_UP must be true or false; using the automatic setting"; DISABLE_SIGN_UP=auto;; esac
 else DISABLE_SIGN_UP=auto; fi
 if [[ "${DISABLE_SIGN_UP}" == auto ]]; then
-  admins="$(psql "${CLOUDRON_POSTGRESQL_URL}" -Atc "select count(*) from instance_user_roles where role = 'instance_admin'" 2>/dev/null || true)"
-  if [[ "${admins}" =~ ^[0-9]+$ && "${admins}" -gt 0 ]]; then DISABLE_SIGN_UP=true; log "sign-up : closed (an instance admin exists)"
-  else DISABLE_SIGN_UP=false; log "sign-up : OPEN until the first admin has claimed this instance; restart the app once afterwards to close it"; fi
+  DISABLE_SIGN_UP=true
+  if [[ -e "${ADMIN_SEEN}" ]]; then log "sign-up : closed (this instance has been claimed)"
+  else
+    case "$(admin_state)" in
+      admin) touch "${ADMIN_SEEN}"; chown cloudron:cloudron "${ADMIN_SEEN}"; chmod 0600 "${ADMIN_SEEN}"
+             log "sign-up : closed (an instance admin exists)";;
+      none)  DISABLE_SIGN_UP=false
+             log "sign-up : OPEN until the first admin has claimed this instance; restart the app once afterwards to close it";;
+      *)     warn "sign-up : CLOSED, because the database could not say whether an admin exists (see any psql error above)." \
+                  "If this instance has not been claimed yet, restart the app to check again.";;
+    esac
+  fi
 else log "sign-up : ${DISABLE_SIGN_UP} (set by PAPERCLIP_AUTH_DISABLE_SIGN_UP)"; fi
 
 # ---------------------------------------------------------------------------------------------
