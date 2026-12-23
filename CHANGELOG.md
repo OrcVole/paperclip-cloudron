@@ -1,5 +1,14 @@
 # Changelog
 
+[1.0.6]
+
+- **Installing a plugin works.** Up to 1.0.5 every plugin install from npm failed, because the server's home directory was on the
+  read-only part of the file system. The server now has its own home, `/app/data/server-home`, so plugins survive restarts and
+  updates and are included in backups. Agents cannot read or change it. Thank you to the user who reported this.
+- A plugin's code runs as the Paperclip server and could read this app's secrets, so install only plugins you trust. Only an
+  instance admin can install one.
+- Paperclip itself is unchanged (2026.1207.0), and there are no database migrations.
+
 [1.0.5]
 
 - **Security: the automatic sign-up setting now fails closed.** Up to 1.0.4, if the database did not answer while the app was

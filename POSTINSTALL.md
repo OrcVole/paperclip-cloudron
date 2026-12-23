@@ -68,6 +68,13 @@ give the agent an OpenAI-compatible base URL and key in its configuration. Becau
 firewalled off your server's internal network, an endpoint on another Cloudron app is reached through
 its public URL, not its internal address.
 
+## Plugins
+
+An instance admin can install plugins from the plugin settings. They are kept in `/app/data/server-home`, so they survive restarts and
+updates and are in this app's backups. **A plugin's code runs as the Paperclip server, not as an agent**: it is not behind the agent
+firewall and could read this app's secrets. Install only plugins you trust. An agent can use a plugin's tools only if you connect them to
+it; those tools then act with the plugin's reach, not the agent's.
+
 ## How much memory to give it
 
 The app idles at about 1.3 GiB. Each agent running at the same time adds roughly 0.5 GiB. The default

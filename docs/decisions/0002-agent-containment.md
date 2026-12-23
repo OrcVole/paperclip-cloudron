@@ -74,8 +74,8 @@ Upstream's own confinement (Bubblewrap, `filesystemScope` and `networkScope`) ne
    measured):
    - `cloudron:cloudron`, `0700`/`0600`: the secrets directory (master key, JWT secret, tool-signing
      secret, first-admin invite) and `config.json`.
-   - `cloudron:paperclip`, setgid `2770`: the trees both users write, meaning the agent home, the
-     server's home and the workspaces. Both processes run with `umask 0007`.
+   - `cloudron:paperclip`, setgid `2770`: the trees both users write, meaning the agent home
+     and the workspaces. (The server's home was listed here too; it is private since 2026-12-23, see History.) Both processes run with `umask 0007`.
    - **Which exact paths the adapters write is established at P6** by running a real agent and
      reading every `EACCES`. The first real run fixes that list.
 6. **The native runner is not shipped.** `paperclip-runnerd` is built by upstream's Rust stage and
@@ -219,3 +219,12 @@ Proving Ground each round, and the gate greps the compiled string (test/containm
 covers them. Defence-in-depth also shipped: agent-wrapper.sh as `bash -p`, an explicit PATH, absolute tool paths.
 
 **2026-11-14: Paperclip 2026.1106.0 bundles the GitHub Copilot CLI, and defaults new agents to the native Runner.** `copilot` (five copies of a 170 MB native binary, no wrapper, no contained copy) follows the `codex-code-mode-host` precedent: `shim-bundled-agents.sh` stubs any `copilot` launcher (exit 126) and the build assertion and `test/containment.sh` 1b name it. A launcher stub was not enough, because each copy's `distribution/` (`app.js`, the ELF `copilot-runtime`) still ran the CLI, so the whole `@github/copilot-linux-x64` and `provider-assets/copilot` trees are deleted in the step that creates them, and the final assertion fails the build if any `copilot-runtime` or copilot `app.js` remains. The `paperclip_runner` adapter type is disabled at every start through upstream's own `adapter-settings.json` (`disabledTypes`), so new agents default to the legacy adapters, which the wrappers contain.
+
+**2026-12-23: the server gets its own private home, `/app/data/server-home`.** `start.sh` exported `HOME=/app/data/agent-home`, but
+`gosu` resets `HOME` to the passwd entry, so every release up to 1.0.5 ran the server with `HOME=/home/cloudron`, which is read-only on
+Cloudron. Upstream installs plugins in `~/.paperclip/plugins` and offers no setting for it, so every plugin install from npm failed
+(reported by a user). `HOME` is now set again after `gosu`. It is **not** the agent home, although section 5 first planned a shared one:
+the agent home is group-writable for `pcagent`, and plugin code runs as the server user, so an agent could have rewritten a plugin and
+read the secrets. The new directory is `cloudron:cloudron` `0700`; npm's cache is in `/run/paperclip-npm`, outside the backup, also
+`0700`. Agents keep `HOME=/app/data/agent-home`, set by `agent-launch.sh`. Installing a plugin still needs a signed-in instance admin
+(upstream's `assertInstanceAdmin`; agent keys are refused). Checks: `test/containment.sh` section 5.

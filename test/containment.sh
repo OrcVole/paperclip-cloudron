@@ -140,5 +140,18 @@ fi
 open="$(find /app/data/paperclip -xdev ! -type l -perm /o=rwx 2>/dev/null | head -3 | tr '\n' ' ')"
 [[ -z "${open}" ]] && ok "nothing under the Paperclip home is open to other users" || bad "entries open to other users: ${open}"
 
+# 5. The server's own home (ADR 0002 History, 2026-12-23). Plugins installed there run as the server user.
+SH=/app/data/server-home
+[[ "$(su cloudron -s /bin/bash -c "tr '\\0' '\\n' < /proc/${srv:-1}/environ" 2>/dev/null | grep '^HOME=')" == "HOME=${SH}" ]] \
+  && ok "the server's HOME is its own directory" || bad "the server's HOME is not ${SH}"
+su cloudron -s /bin/bash -c "mkdir -p '${SH}/.paperclip/plugins' && test -w '${SH}/.paperclip/plugins'" 2>/dev/null \
+  && ok "the server can write its plugin directory" || bad "the server cannot write its plugin directory (plugin installs will fail)"
+asagent "ls '${SH}'" && bad "the agent can list the server's home" || ok "the agent cannot list the server's home"
+asagent "ls '${SH}/.paperclip/plugins'" && bad "the agent can reach the plugin directory" || ok "the agent cannot reach the plugin directory"
+asagent "touch '${SH}/.containment-write-test'" && { bad "the agent can write the server's home"; rm -f "${SH}/.containment-write-test"; } \
+  || ok "the agent cannot write the server's home"
+asagent "touch /run/paperclip-npm/.containment-write-test" && { bad "the agent can write the server's npm cache"; rm -f /run/paperclip-npm/.containment-write-test; } \
+  || ok "the agent cannot write the server's npm cache"
+
 echo; echo "=== containment: ${fails} failure(s) ==="
 exit $(( fails > 0 ? 1 : 0 ))

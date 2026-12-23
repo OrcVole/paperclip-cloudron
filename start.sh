@@ -15,7 +15,8 @@ DATA=/app/data
 PHOME="${DATA}/paperclip"                      # PAPERCLIP_HOME
 INST="${PHOME}/instances/default"
 SECRETS="${DATA}/.secrets"                     # cloudron only: keys, config.json, first-admin invite
-AGENT_HOME="${DATA}/agent-home"                # shared HOME of server and agents (ADR 0002 §5)
+AGENT_HOME="${DATA}/agent-home"                # HOME of the agents (set by agent-launch.sh); group-writable
+SERVER_HOME="${DATA}/server-home"              # HOME of the server, cloudron only: installed plugins live here
 WORKSPACES=/app/workspaces                     # persistentDirs, not backed up (ADR 0003)
 CONFIG="${SECRETS}/config.json"
 ENV_FILE="${DATA}/env"                         # operator overrides
@@ -24,9 +25,14 @@ ENV_FILE="${DATA}/env"                         # operator overrides
 # 1. Layout and ownership, on every boot: a restore returns files owned by an unmapped UID.
 #    cloudron-only trees first, then the shared trees (group paperclip, setgid, 2770).
 # ---------------------------------------------------------------------------------------------
-mkdir -p "${SECRETS}" "${INST}" "${AGENT_HOME}" "${WORKSPACES}" "${INST}/data/storage" "${INST}/logs"
-chown -R cloudron:cloudron "${PHOME}" "${SECRETS}"
-chmod 0700 "${SECRETS}"
+mkdir -p "${SECRETS}" "${SERVER_HOME}" "${INST}" "${AGENT_HOME}" "${WORKSPACES}" "${INST}/data/storage" "${INST}/logs"
+chown -R cloudron:cloudron "${PHOME}" "${SECRETS}" "${SERVER_HOME}"
+chmod 0700 "${SECRETS}" "${SERVER_HOME}"
+# Upstream installs plugins in ~/.paperclip/plugins (server/src/services/plugin-loader.ts, no setting for it) and runs their
+# code as the server user. So the server's home must be writable, and must never be the agent home: an agent could then rewrite
+# a plugin and run as the server (ADR 0002 History, 2026-12-23). npm's download cache is kept out of the backup.
+install -d -o cloudron -g cloudron -m 0700 /run/paperclip-npm
+[[ -e "${SERVER_HOME}/.npm" ]] || ln -sfn /run/paperclip-npm "${SERVER_HOME}/.npm"
 find "${SECRETS}" -type f -exec chmod 0600 {} +
 # Shared trees keep each file's OWNER (P8, 2026-09-25): an agent tool owns its own state (Claude
 # rewrites and re-permissions .credentials.json on every token refresh, which needs ownership), so a
@@ -220,7 +226,7 @@ fi
 # ---------------------------------------------------------------------------------------------
 # 7. The server's environment: only what it needs, then drop every CLOUDRON_* variable.
 # ---------------------------------------------------------------------------------------------
-export HOME="${AGENT_HOME}" PAPERCLIP_HOME="${PHOME}" PAPERCLIP_INSTANCE_ID=default PAPERCLIP_CONFIG="${CONFIG}"
+export HOME="${SERVER_HOME}" PAPERCLIP_HOME="${PHOME}" PAPERCLIP_INSTANCE_ID=default PAPERCLIP_CONFIG="${CONFIG}"
 export PAPERCLIP_DEPLOYMENT_MODE=authenticated PAPERCLIP_DEPLOYMENT_EXPOSURE=public
 export PAPERCLIP_PUBLIC_URL="https://${CLOUDRON_APP_DOMAIN}" PAPERCLIP_API_URL=http://127.0.0.1:3100
 export HOST=0.0.0.0 PORT=3100 SERVE_UI=true NODE_ENV=production TRUST_PROXY=uniquelocal
@@ -270,7 +276,7 @@ unset BETTER_AUTH_SECRET DATABASE_URL || true
     [[ "${h}" == *'"status":"ok"'* ]] && break; sleep 2
   done
   if [[ "${h:-}" == *bootstrap_pending* && "${h}" != *'"bootstrapInviteActive":true'* ]]; then
-    out="$(gosu cloudron /opt/paperclip-cli/bin/paperclipai auth bootstrap-ceo --base-url "https://${APP_DOMAIN}" 2>&1 || true)"
+    out="$(gosu cloudron env HOME="${SERVER_HOME}" /opt/paperclip-cli/bin/paperclipai auth bootstrap-ceo --base-url "https://${APP_DOMAIN}" 2>&1 || true)"
     url="$(grep -oE 'https://[^ ]+/invite/[A-Za-z0-9_-]+' <<< "${out}" | head -1)"
     if [[ -n "${url}" ]]; then
       printf '%s\n' "${url}" > "${SECRETS}/first-admin-invite"
@@ -292,4 +298,5 @@ unset BETTER_AUTH_SECRET DATABASE_URL || true
 
 log "exec     : paperclip server as cloudron (public URL https://${APP_DOMAIN})"
 cd /app/code
-exec /usr/bin/tini -- gosu cloudron node --import ./server/node_modules/tsx/dist/loader.mjs server/dist/index.js
+# gosu resets HOME to the passwd entry (/home/cloudron, read-only on Cloudron), so set it again after the switch.
+exec /usr/bin/tini -- gosu cloudron env HOME="${SERVER_HOME}" node --import ./server/node_modules/tsx/dist/loader.mjs server/dist/index.js
