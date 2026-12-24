@@ -1,4 +1,4 @@
-<upstream>2026.1207.0</upstream>
+<upstream>2026.1221.0</upstream>
 
 # Paperclip
 

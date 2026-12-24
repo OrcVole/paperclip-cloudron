@@ -1,5 +1,18 @@
 # Changelog
 
+[1.0.7]
+
+- Update to Paperclip 2026.1221.0 (upstream releases v2026.1214.0 and v2026.1221.0). The Codex command-line tool moves to
+  0.177.4, the version upstream now pins; Claude Code stays at 2.1.328 and OpenCode at 1.18.34.
+- **Security hardening from upstream:** credential headers and URL query strings are kept out of logs (#24544); connection sign-in
+  tokens can no longer be bound to an agent as a secret (#24550, #24554); signing out clears drafts and saved pages from the
+  browser (#24538); the page opened after sign-in is checked more strictly (#24545); dependencies move to patched releases (#24548).
+- New: an Emergency STOP and a limit on attempted runs for each company, and an AI billing policy that can refuse paid API keys.
+- 19 database migrations (0514 to 0532). None drops a table or column. Several build indexes, so the first start can take longer
+  on an instance with a long history. To go back, restore the backup made before the update.
+- The experimental Cases feature is gone upstream; its data is kept but no longer shown.
+- The package's own hardening of agent launch settings and agent containment is unchanged and still applies.
+
 [1.0.6]
 
 - **Installing a plugin works.** Up to 1.0.5 every plugin install from npm failed, because the server's home directory was on the

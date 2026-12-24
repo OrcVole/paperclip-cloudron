@@ -16,7 +16,7 @@ RUN set -eux; curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VE
 # ---- builder: the upstream source tag, built against the same glibc it will run on ----------------
 FROM docker.io/cloudron/base:6.0.3@sha256:ea744c8ea9444a4a04a5e73de8e9dff6e40c69f6c7d1992147e7674710d00979 AS builder
 # The git tag carries a `v`; upstream's own image tag does not (ADR 0001).
-ARG PAPERCLIP_VERSION=2026.1207.0
+ARG PAPERCLIP_VERSION=2026.1221.0
 ARG PNPM_VERSION=9.15.4
 # cloudron/base:6.0.3 ships no Node; the official 24.24.0 is copied in (stage officialnode above).
 COPY --from=officialnode /usr/local/bin/node /usr/local/node-24.24.0/bin/node
@@ -122,10 +122,10 @@ RUN groupadd -g 61000 paperclip \
 # The agent CLIs, pinned, owned by pcagent, unreadable to anyone else (ADR 0001 §4, ADR 0002 §2).
 # Pinned to EXACTLY the versions upstream bundles and tests with its ACP bridges (ADR 0002 History,
 # 2026-09-25): the Claude Agent SDK 0.3.328 ships Claude Code 2.1.328, and the lockfile resolves codex
-# 0.170.0 and opencode-ai 1.18.34. The bridges now run these through the wrappers, so the SDK and
+# 0.177.4 and opencode-ai 1.18.34. The bridges now run these through the wrappers, so the SDK and
 # the CLI must speak the same control protocol. Bump them together with PAPERCLIP_VERSION.
 ARG CLAUDE_CODE_VERSION=2.1.328
-ARG CODEX_VERSION=0.170.0
+ARG CODEX_VERSION=0.177.4
 ARG OPENCODE_VERSION=1.18.34
 # npm 11.17+ (bundled with Node 24.24.0, npm 11.21.3) skips install scripts unless allowed. Claude Code and OpenCode
 # need theirs (each fetches its platform binary), so allow exactly those two pinned packages, nothing else.
@@ -140,7 +140,7 @@ RUN npm install -g --prefix /opt/agent-clis --omit=dev --allow-scripts=@anthropi
 # confirmed against the published npm package's dependency list, which does. Upstream's own
 # quickstart runs the CLI this way (`npx paperclipai ...`), not the in-place monorepo build. This is
 # root-owned, not agent-writable, and unrelated to ADR 0002's containment surface.
-ARG PAPERCLIP_CLI_VERSION=2026.1207.0
+ARG PAPERCLIP_CLI_VERSION=2026.1221.0
 COPY shim-bundled-agents.sh /tmp/shim-bundled-agents.sh
 RUN npm install -g --prefix /opt/paperclip-cli --omit=dev "paperclipai@${PAPERCLIP_CLI_VERSION}" \
  && test -x /opt/paperclip-cli/bin/paperclipai \
